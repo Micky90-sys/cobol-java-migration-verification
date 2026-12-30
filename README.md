@@ -18,18 +18,41 @@ the two produce identical monetary results — to the cent.
 | `MOVIMENTI.DAT` | Expected output of the COBOL program. |
 | `MOVIMENTI-JAVA.DAT` | Expected output of the Java program. |
 | `verify.py` | Recompiles both programs from source, re-runs them on the same input, and compares every monetary value. Exit 0 = identical. |
-| `DIFFERENCES.md` | The verification report for this module — method, per-account comparison table, and every difference found, stated explicitly. |
+| `CONTI-ADVERSARIAL.DAT` | Attack set: 6 records with malformed numeric fields (spaces, a letter, an all-spaces field, a balance that overflows its field). |
+| `MOVIMENTI-ADV.DAT` | Expected output of the COBOL program on the adversarial set. |
+| `MOVIMENTI-JAVA-ADV.DAT` | Expected output of the Java program on the adversarial set. |
+| `verify_adversarial.py` | Same check as `verify.py`, on the adversarial set. Exit 0 = identical, except the one documented exception. |
+| `DIFFERENCES.md` | The verification report for this module — method, per-account comparison tables (clean and adversarial), and every difference found, stated explicitly. |
 
 ## Run the check
 
 ```bash
 python3 verify.py
+python3 verify_adversarial.py
 ```
 
 Requires GnuCOBOL (`cobc`) and a JDK (`javac`/`java`, or set `JAVA_HOME`).
 Result on the sample data: **3 accounts, total interest €3,014.35, identical
 in both implementations** — see `DIFFERENCES.md` for the full report,
 including the one presentational difference in output formatting.
+
+## The adversarial set — where a real divergence was hiding
+
+Equivalence on clean data is necessary but not sufficient, so the sample
+also attacks the translation with malformed records. It found real
+divergences, now fixed: the first Java version **crashed** on any
+numeric field containing a space or a letter (killing the whole batch),
+and — worse, because it was silent — produced a balance
+**€1,000,000,000.00 too high** on the record whose new balance overflows
+its COBOL field, because COBOL stores drop high-order digits and the
+naive port did not. The fixed port replicates the measured GnuCOBOL
+field semantics (a space inside a field is worth −16, an `A` is worth
++17 — see the report) and the store truncation. One case is a
+**documented divergence, not a match**: on an all-spaces balance field
+GnuCOBOL itself returns program-dependent garbage (two different values
+in two different programs), so the port deliberately treats it as 0 and
+says so. Adversarial totals, excluding that record: **total interest
+€99,999,168.19, identical in both implementations**.
 
 ## The service this sample demonstrates
 

@@ -56,15 +56,101 @@ including the total.
   is a one-line change — flagged here rather than silently "fixed", because
   in a real migration the target format is the client's decision.
 
+## Adversarial records — attacking the translation with malformed input
+
+Clean data is the easy half of a migration. The dangerous divergences
+between a COBOL original and its translation appear on **malformed
+records**: numeric fields containing spaces or letters, and values that
+overflow their field. `CONTI-ADVERSARIAL.DAT` contains six such records.
+Both programs were run on them; the Java version was then fixed, and
+`verify_adversarial.py` re-runs the whole set.
+
+### What the COBOL original actually does (measured, not assumed)
+
+GnuCOBOL 3.1.2 was probed with dedicated test programs to establish how
+it converts a `PIC 9` DISPLAY field containing non-digit bytes. The
+measured rule: bytes are accumulated left to right as
+`v = v*10 + (byte - '0')`, and if the running total would go negative
+it restarts from 0. Consequences:
+
+- A **space** inside a field contributes **−16** whenever the running
+  total is at least 2 at that point — not 0. `ADV0000001`'s balance
+  bytes `0000012 456` are read by COBOL as **€1,044.56** (a naive
+  space→0 port would compute €1,204.56; the "intended" value was
+  €1,234.56). `ADV0000002`'s rate bytes `15 00` are read as **1.3400**,
+  not 1.5000.
+- A **letter** contributes its offset from `'0'`: `'A'` = +17.
+  `ADV0000006`'s balance `0000012345A` is read as **€1,234.67**.
+- A **store that overflows** its field drops the high-order digits
+  (no `ON SIZE ERROR` clause): `ADV0000004`'s new balance
+  €1,099,998,999.99 is stored as **€99,998,999.99**.
+
+One input class has **no defined COBOL behaviour to replicate**: an
+all-spaces numeric field (and, found while probing, a space as the last
+byte of a low-value field, or a space after a running total of exactly
+1). GnuCOBOL returns large values that are **not a function of the
+field content**: the identical all-spaces balance reads as
+€40,737,095,516.00 inside `INTEREST` but as €467,440,737,095,516.00
+inside a probe program — deterministic per program, meaningless as a
+specification. The Java port deliberately treats an all-spaces field
+as 0 for this class and the divergence is documented, not hidden
+(see `ADV0000003` below).
+
+### Results
+
+| Account | Input defect | COBOL interest / new balance (€) | Java before fix | Java after fix (€) | Status |
+|---|---|---|---|---|---|
+| ADV0000001 | Space inside balance (replaces a digit) | 15.67 / 1,060.23 | **Crash** — `NumberFormatException` on the space; no output file written at all | 15.67 / 1,060.23 | ✓ Match |
+| ADV0000002 | Space inside rate | 134.00 / 10,134.00 | **Crash** — same exception | 134.00 / 10,134.00 | ✓ Match |
+| ADV0000003 | Balance field all spaces | 611,056,432.74 / 348,151,948.74 — **undefined behaviour** (from the €40,737,095,516.00 "balance" above) | **Crash** — same exception | 0.00 / 0.00 (deliberate: field = 0) | ⚠ Documented divergence |
+| ADV0000004 | Balance at field maximum €999,999,999.99, rate 9.9999 → new balance overflows `PIC 9(9)V99` | 99,999,000.00 / 99,998,999.99 | Runs, but new balance **1,099,998,999.99** — silently €1,000,000,000.00 too high (the digit COBOL drops) | 99,999,000.00 / 99,998,999.99 | ✓ Match |
+| ADV0000005 | Zero balance, rate 2.3250 (control) | 0.00 / 0.00 | 0.00 / 0.00 | 0.00 / 0.00 | ✓ Match |
+| ADV0000006 | Letter `A` as last balance digit | 18.52 / 1,253.19 | **Crash** — `NumberFormatException` on `A` | 18.52 / 1,253.19 | ✓ Match |
+
+Total interest over the five defined-behaviour records:
+**€99,999,168.19 in both programs.** (The COBOL run's own printed total,
+€711,055,600.93, includes the undefined-behaviour record's
+€611,056,432.74.)
+
+### The fix
+
+Two changes to `Interest.java`, both driven by the measurements above:
+
+1. **COBOL field parsing** (`parseCobolNumeric`): accumulate each byte
+   as `(byte - '0')` with the running total clamped at zero, instead of
+   handing the raw field to `BigDecimal` — which threw on any non-digit
+   byte and killed the whole batch on the first malformed record.
+2. **Store truncation** (`fitToField`): interest, new balance and the
+   running total are fitted to their COBOL field sizes
+   (`9(9)V99` / `9(11)V99`), dropping high-order digits exactly as a
+   COBOL store without `ON SIZE ERROR` does. This is the silent one:
+   the pre-fix port *ran* on `ADV0000004` and produced a balance
+   €1,000,000,000.00 too high, with no error anywhere.
+
+The crash on malformed input was the lucky failure mode — loud and
+immediate. The overflow divergence was the dangerous one: correct-
+looking output, wrong money. Both are now covered by
+`verify_adversarial.py`, which exits non-zero if any value diverges
+outside the one documented exception.
+
 ## Reproduce it
 
 ```bash
-python3 verify.py   # needs GnuCOBOL (cobc) and a JDK; exit 0 = identical
+python3 verify.py              # clean sample; exit 0 = identical
+python3 verify_adversarial.py  # malformed records; exit 0 = identical
+                               # except the documented ADV0000003 case
 ```
 
-Expected output ends with:
+Expected output of `verify.py` ends with:
 
 ```
 TOTAL INTEREST: COBOL 3014.35 / Java 3014.35 | MATCH
 RESULT: IDENTICAL — all monetary values match to the cent.
+```
+
+Expected output of `verify_adversarial.py` ends with:
+
+```
+TOTAL INTEREST (documented exceptions excluded): COBOL 99999168.19 / Java 99999168.19 | MATCH
+RESULT: IDENTICAL on all defined behaviour — divergences only as documented.
 ```
