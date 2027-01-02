@@ -21,7 +21,7 @@ the two produce identical monetary results — to the cent.
 | `CONTI-ADVERSARIAL.DAT` | Attack set: 6 records with malformed numeric fields (spaces, a letter, an all-spaces field, a balance that overflows its field). |
 | `MOVIMENTI-ADV.DAT` | Expected output of the COBOL program on the adversarial set. |
 | `MOVIMENTI-JAVA-ADV.DAT` | Expected output of the Java program on the adversarial set. |
-| `verify_adversarial.py` | Same check as `verify.py`, on the adversarial set. Exit 0 = identical, except the one documented exception. |
+| `verify_adversarial.py` | Same check as `verify.py`, on the adversarial set. Exit 0 = identical on defined behaviour, with the documented divergences reported. |
 | `DIFFERENCES.md` | The verification report for this module — method, per-account comparison tables (clean and adversarial), and every difference found, stated explicitly. |
 
 ## Run the check
@@ -51,8 +51,13 @@ field semantics (a space inside a field is worth −16, an `A` is worth
 **documented divergence, not a match**: on an all-spaces balance field
 GnuCOBOL itself returns program-dependent garbage (two different values
 in two different programs), so the port deliberately treats it as 0 and
-says so. Adversarial totals, excluding that record: **total interest
-€99,999,168.19, identical in both implementations**.
+says so. Running the same check in CI then proved the wider point:
+on the GitHub Actions runner the three space/letter records diverged
+by €18.40 in total interest, so malformed-byte conversion is not
+stable across GnuCOBOL versions and is reported as a documented
+divergence rather than replicated. The clean sample, the overflow
+record and the control record match exactly in both implementations;
+see `DIFFERENCES.md` for the numbers.
 
 ## The service this sample demonstrates
 

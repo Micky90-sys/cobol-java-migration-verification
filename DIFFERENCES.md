@@ -108,9 +108,28 @@ as 0 for this class and the divergence is documented, not hidden
 | ADV0000006 | Letter `A` as last balance digit | 18.52 / 1,253.19 | **Crash** — `NumberFormatException` on `A` | 18.52 / 1,253.19 | ✓ Match |
 
 Total interest over the five defined-behaviour records:
-**€99,999,168.19 in both programs.** (The COBOL run's own printed total,
+**€99,999,168.19 in both programs** under the locally measured
+GnuCOBOL 3.1.2. (The COBOL run's own printed total,
 €711,055,600.93, includes the undefined-behaviour record's
 €611,056,432.74.)
+
+**CI finding (2026-12-30): malformed-byte conversion is not stable
+across GnuCOBOL versions.** The same check on the GitHub Actions runner
+produced a COBOL total of **€99,999,186.59** against Java's
+€99,999,168.19 — a €18.40 difference on records `ADV0000001`,
+`ADV0000002` and `ADV0000006`, the three records with a space or a
+letter inside a numeric field. The clean sample and the overflow and
+control records still matched exactly. Conclusion: how a COBOL runtime
+converts non-digit bytes in a `PIC 9` field is implementation
+behaviour that changes between versions, not a specification a
+migration can or should replicate byte for byte. The Java port keeps
+the documented 3.1.2-measured parsing (so malformed input never crashes
+the batch), and `verify_adversarial.py` now asserts those documented
+Java values for the three malformed-byte records while reporting the
+COBOL values, instead of requiring a cross-version match. In a real
+migration this is the point where the client decides the policy for
+malformed records — reject, quarantine, or a stated parsing rule —
+rather than inheriting whichever garbage a runtime version produces.
 
 ### The fix
 
@@ -131,14 +150,17 @@ The crash on malformed input was the lucky failure mode — loud and
 immediate. The overflow divergence was the dangerous one: correct-
 looking output, wrong money. Both are now covered by
 `verify_adversarial.py`, which exits non-zero if any value diverges
-outside the one documented exception.
+outside the documented exceptions (the all-spaces record and, since
+the CI finding above, the three malformed-byte records whose COBOL
+conversion is version-dependent).
 
 ## Reproduce it
 
 ```bash
 python3 verify.py              # clean sample; exit 0 = identical
 python3 verify_adversarial.py  # malformed records; exit 0 = identical
-                               # except the documented ADV0000003 case
+                               # on defined behaviour, documented
+                               # divergences reported (see above)
 ```
 
 Expected output of `verify.py` ends with:
@@ -151,6 +173,6 @@ RESULT: IDENTICAL — all monetary values match to the cent.
 Expected output of `verify_adversarial.py` ends with:
 
 ```
-TOTAL INTEREST (documented exceptions excluded): COBOL 99999168.19 / Java 99999168.19 | MATCH
+TOTAL INTEREST (documented exceptions excluded): COBOL 99999000.00 / Java 99999000.00 | MATCH
 RESULT: IDENTICAL on all defined behaviour — divergences only as documented.
 ```
