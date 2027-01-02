@@ -6,7 +6,7 @@ on:
 
 jobs:
   verify:
-    name: COBOL vs Java equivalence (clean + adversarial)
+    name: COBOL vs Java equivalence (clean + adversarial + COMP-3 + volume)
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
@@ -28,3 +28,12 @@ jobs:
 
       - name: Adversarial equivalence check
         run: python3 verify_adversarial.py
+
+      - name: COMP-3 equivalence check
+        run: python3 verify_pack.py
+
+      - name: COMP-3 adversarial equivalence check
+        run: python3 verify_pack_adversarial.py
+
+      - name: Volume equivalence check (1,000,000 records)
+        run: python3 verify_volume.py
