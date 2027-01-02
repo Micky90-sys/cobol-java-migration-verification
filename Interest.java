@@ -62,10 +62,15 @@ public class Interest {
         for (String rawLine : lines) {
             if (rawLine.isEmpty()) continue;
             // LINE SEQUENTIAL: short records are space-padded by COBOL.
-            String line = String.format("%-26s", rawLine);
-            String numero = line.substring(0, 10);
-            BigDecimal saldo = parseCobolNumeric(line.substring(10, 21), 2);
-            BigDecimal tasso = parseCobolNumeric(line.substring(21, 26), 4);
+            // Field offsets/lengths come from ContiLayout, the Java
+            // mirror of the CONTILAY.cpy copybook.
+            String line = String.format("%-" + ContiLayout.RECORD_LEN + "s", rawLine);
+            String numero = line.substring(ContiLayout.NUMERO_OFF,
+                    ContiLayout.NUMERO_OFF + ContiLayout.NUMERO_LEN);
+            BigDecimal saldo = parseCobolNumeric(line.substring(ContiLayout.SALDO_OFF,
+                    ContiLayout.SALDO_OFF + ContiLayout.SALDO_DIGITS), ContiLayout.SALDO_SCALE);
+            BigDecimal tasso = parseCobolNumeric(line.substring(ContiLayout.TASSO_OFF,
+                    ContiLayout.TASSO_OFF + ContiLayout.TASSO_DIGITS), ContiLayout.TASSO_SCALE);
             BigDecimal interesse = fitToField(
                     saldo.multiply(tasso).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP), 9);
             BigDecimal nuovo = fitToField(saldo.add(interesse), 9);

@@ -92,7 +92,8 @@ def main():
     try:
         shutil.copy(HERE / "CONTI-ADVERSARIAL.DAT", work / "CONTI.DAT")
 
-        subprocess.run([cobc, "-x", str(HERE / "INTEREST.cbl"), "-o", str(work / "interest")],
+        subprocess.run([cobc, "-x", "-I", str(HERE), str(HERE / "INTEREST.cbl"),
+                        "-o", str(work / "interest")],
                        check=True, capture_output=True, text=True)
         cobol_run = subprocess.run([str(work / "interest")], cwd=work,
                                    check=True, capture_output=True, text=True)

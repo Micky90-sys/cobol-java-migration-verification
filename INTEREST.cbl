@@ -14,10 +14,7 @@
        DATA DIVISION.
        FILE SECTION.
        FD  CONTI-FILE.
-       01  CONTI-REC.
-           05  CT-NUMERO        PIC X(10).
-           05  CT-SALDO         PIC 9(9)V99.
-           05  CT-TASSO         PIC 9V9999.
+       COPY CONTILAY.
        FD  MOV-FILE.
        01  MOV-REC              PIC X(40).
        WORKING-STORAGE SECTION.
